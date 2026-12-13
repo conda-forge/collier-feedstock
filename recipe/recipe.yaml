@@ -15,7 +15,7 @@ source:
   target_directory: source
 
 build:
-  number: 0
+  number: 1
   skip:
     - win
 
@@ -125,7 +125,10 @@ outputs:
       script:
         # Use modern CMake by using range of compatible versions
         - sed -i 's/cmake_minimum_required (VERSION 3.5...4.0)/cmake_minimum_required(VERSION 3.15...4.3)/g' source/CMakeLists.txt
-        - cmake ${CMAKE_ARGS} -DCMAKE_INSTALL_PREFIX=$PREFIX -Dstatic=ON -DCMAKE_Fortran_COMPILER=$FC -S source -B build
+        # The static library is also linked into shared objects, such as the
+        # Python modules that MadGraph5_aMC@NLO builds with f2py, so it has to
+        # be position independent code
+        - cmake ${CMAKE_ARGS} -DCMAKE_INSTALL_PREFIX=$PREFIX -Dstatic=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_Fortran_COMPILER=$FC -S source -B build
         - cmake -LH build
         - cmake --build build --clean-first --parallel="${CPU_COUNT}"
         - cmake --install build
@@ -170,6 +173,11 @@ outputs:
           - $FC democache.f90 -o democache $FFLAGS -I$PREFIX/include $LDFLAGS -lcollier
           - if: build_platform == target_platform
             then: ./democache
+          # Check that the whole static library links into a shared object,
+          # which fails if it isn't position independent code. On macOS all
+          # code is position independent.
+          - if: linux
+            then: $FC -shared -Wl,--whole-archive $PREFIX/lib/libcollier.a -Wl,--no-whole-archive -o libcollier_pic_test.so
 
 about:
   summary: "COLLIER: A Complex One-Loop LIbrary with Extended Regularizations"
